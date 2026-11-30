@@ -84,6 +84,7 @@ class ProcessTypeValidationService
             }
         }
 
+        $conditional_edges = [];
         foreach ($nodes_by_id as $node_id => $node) {
             if (strpos($node_id, 'Condicional') !== 0) {
                 continue;
@@ -104,6 +105,7 @@ class ProcessTypeValidationService
                 if ($value === '' || $target === '' || !isset($nodes_by_id[$target])) {
                     return self::incomplete_error();
                 }
+                $conditional_edges[] = ['source' => $node_id, 'target' => $target];
             }
         }
 
@@ -128,6 +130,34 @@ class ProcessTypeValidationService
                 || ($node_id !== 'End' && $outgoing[$node_id] === 0)
             ) {
                 return self::incomplete_error();
+            }
+        }
+
+        $cycle_graph = $graph;
+        foreach ($conditional_edges as $edge) {
+            $cycle_graph[$edge['source']][] = $edge['target'];
+        }
+        $states = [];
+        $has_cycle = function ($id) use (&$has_cycle, &$states, $cycle_graph) {
+            if (isset($states[$id])) {
+                return $states[$id] === 'visiting';
+            }
+            $states[$id] = 'visiting';
+            foreach ($cycle_graph[$id] as $target) {
+                if ($has_cycle($target)) {
+                    return true;
+                }
+            }
+            $states[$id] = 'visited';
+            return false;
+        };
+        foreach (array_keys($cycle_graph) as $id) {
+            if ($has_cycle($id)) {
+                return new WP_Error(
+                    'obatala_process_type_cycle',
+                    __('Não é permitido voltar a uma etapa anterior. Remova a conexão de retorno para ativar o modelo.', 'obatala'),
+                    ['status' => 400]
+                );
             }
         }
 

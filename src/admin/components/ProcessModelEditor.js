@@ -326,6 +326,30 @@ const processDataEditor = () => {
             }
             
             const errorMessages = [];
+            const transitions = new Map(flowData.nodes.map((node) => [node.id, []]));
+            for (const { source, target } of flowData.edges) {
+                transitions.get(source)?.push(target);
+            }
+            for (const node of flowData.nodes) {
+                const outputs = node.data?.condition?.outputNodes ?? node.data?.outputNodes;
+                for (const output of normalizeArrayLike(outputs)) {
+                    transitions.get(node.id).push(output?.nodeId);
+                }
+            }
+            const visiting = new Set();
+            const visited = new Set();
+            const hasCycle = (nodeId) => {
+                if (visiting.has(nodeId)) return true;
+                if (visited.has(nodeId) || !transitions.has(nodeId)) return false;
+                visiting.add(nodeId);
+                const cyclic = transitions.get(nodeId).some(hasCycle);
+                visiting.delete(nodeId);
+                visited.add(nodeId);
+                return cyclic;
+            };
+            if (Array.from(transitions.keys()).some(hasCycle)) {
+                errorMessages.push(__("Não é permitido voltar a uma etapa anterior. Remova a conexão de retorno para ativar o modelo.", "obatala"));
+            }
 
             const veriftyConnectivity = areAllNodesConnected(flowData.nodes, flowData.edges);
             if (!veriftyConnectivity.valid) {
@@ -470,6 +494,11 @@ const processDataEditor = () => {
                     path: `/obatala/v1/process_type/${id}/meta`,
                     method: "PUT",
                     data: { status: validatedStatus },
+                }).catch((error) => {
+                    if (error?.code !== 'obatala_process_type_cycle') {
+                        throw error;
+                    }
+                    errorMessages.push(error.message);
                 });
             } else if (statusBeforeFullSave !== "Draft") {
                 await apiFetch({
@@ -526,7 +555,7 @@ const processDataEditor = () => {
             console.error(error);
             setNotice({
                 status: "error",
-                message: __("Error updating process type and meta.", "obatala") + ` ${error}`,
+                message: error?.message || __("Error updating process type and meta.", "obatala"),
             });
         } finally {
             setIsLoading(false);
