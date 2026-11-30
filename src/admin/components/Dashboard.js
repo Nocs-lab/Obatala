@@ -88,9 +88,11 @@ const DashboardPage = () => {
 				: {};
 			// Determinar o caminho ativo (considerando condicionais)
 			const activePathNodes = [];
+			const visited = new Set();
 			let currentNodeId = 'Start';
 
-			while ( currentNodeId && currentNodeId !== 'End' ) {
+			while ( currentNodeId && currentNodeId !== 'End' && ! visited.has( currentNodeId ) ) {
+				visited.add( currentNodeId );
 				const currentNode = nodes?.find(
 					( n ) => n.id === currentNodeId
 				);
@@ -104,8 +106,12 @@ const DashboardPage = () => {
 						const inputStageName =
 							nodes.find( ( n ) => n.id === inputNodeId )?.data
 								?.stageName || inputNodeId;
-						const submittedValue =
-							submittedStages[ inputStageName ];
+						const field = stageData?.[ inputNodeId ]?.fields?.find?.(
+							( entry ) => entry.fieldId === currentNode.data.condition.fieldId
+						);
+						const submittedValue = Array.isArray( field?.value )
+							? field.value[ 0 ]
+							: field?.value ?? submittedStages[ inputStageName ];
 						const matchingOutput =
 							currentNode.data?.condition?.outputNodes?.find(
 								( output ) =>
@@ -117,6 +123,7 @@ const DashboardPage = () => {
 							continue;
 						}
 					}
+					break;
 				}
 
 				// nós normais
